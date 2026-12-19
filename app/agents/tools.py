@@ -9,8 +9,10 @@ from pydantic import Field
 
 from app.agents.state import OrderAgentState
 from app.db.session import SessionLocal
+from app.tools.checkout_tools import cancel_confirmation as cancel_order_confirmation
 from app.tools.checkout_tools import compute_total as compute_order_total
 from app.tools.checkout_tools import confirm_order as confirm_customer_order
+from app.tools.checkout_tools import generate_receipt as generate_order_receipt
 from app.tools.checkout_tools import request_confirmation as request_order_confirmation
 from app.tools.menu_tools import search_menu as search_menu_records
 from app.tools.order_tools import (
@@ -229,4 +231,60 @@ def create_checkout_tools(session_id: str):
             }
         )
 
-    return [compute_total, request_confirmation, confirm_order]
+    @tool
+    def cancel_confirmation(runtime: ToolRuntime[OrderAgentState]) -> Command:
+        """Cancel the pending confirmation because the customer wants changes."""
+
+        result = cancel_order_confirmation()
+
+        response = {
+            "success": True,
+            "message": (
+                "Order confirmation cancelled. The customer can now make changes."
+            ),
+        }
+
+        return Command(
+            update={
+                "awaiting_confirmation": result["awaiting_confirmation"],
+                "confirmed_total_cents": result["confirmed_total_cents"],
+                "messages": [
+                    ToolMessage(
+                        content=json.dumps(response),
+                        tool_call_id=runtime.tool_call_id,
+                    )
+                ],
+            }
+        )
+
+    @tool
+    def generate_receipt(runtime: ToolRuntime[OrderAgentState]) -> Command:
+        """Generate a receipt for the customer's confirmed order."""
+
+        state = runtime.state
+
+        with SessionLocal() as db:
+            result = generate_order_receipt(
+                db=db,
+                session_id=session_id,
+                order_id=state.get("order_id"),
+            )
+
+        return Command(
+            update={
+                "messages": [
+                    ToolMessage(
+                        content=json.dumps(result),
+                        tool_call_id=runtime.tool_call_id,
+                    )
+                ],
+            }
+        )
+
+    return [
+        compute_total,
+        request_confirmation,
+        confirm_order,
+        cancel_confirmation,
+        generate_receipt,
+    ]

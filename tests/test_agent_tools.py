@@ -1,6 +1,7 @@
 import json
 from uuid import uuid4
 
+import pytest
 from langchain_core.messages import AIMessage, ToolMessage
 from langgraph.graph import END, START, StateGraph
 from langgraph.prebuilt import ToolNode
@@ -12,7 +13,14 @@ from app.agents.tools import (
     create_order_tools,
 )
 from app.db.models import Order
+from app.db.seed import seed_database
 from app.db.session import SessionLocal
+
+
+@pytest.fixture(scope="module", autouse=True)
+def initialize_database():
+    """Create the database schema and seed menu items for agent tests."""
+    seed_database()
 
 
 def test_search_menu_tool():

@@ -21,7 +21,9 @@ def test_create_chat_model_uses_environment_variables(monkeypatch):
     assert captured == {
         "model": "test-model",
         "api_key": "test-api-key",
-        "temperature": 0,
+        "thinking_level": "low",
+        "max_retries": 1,
+        "timeout": 60,
     }
 
 

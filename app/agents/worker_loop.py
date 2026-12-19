@@ -1,4 +1,5 @@
 import logging
+import time
 from typing import Any
 
 from langchain_core.messages import AIMessage
@@ -35,7 +36,25 @@ def create_tool_loop(
         }
 
     def call_model(state: WorkerLoopState) -> dict:
-        response = model_with_tools.invoke(state["messages"])
+        start_time = time.perf_counter()
+
+        try:
+            response = model_with_tools.invoke(state["messages"])
+        except Exception:
+            elapsed = time.perf_counter() - start_time
+            logger.exception(
+                "model_call_failed latency_seconds=%.2f",
+                elapsed,
+            )
+            raise
+
+        elapsed = time.perf_counter() - start_time
+
+        logger.info(
+            "model_call_completed latency_seconds=%.2f tool_calls=%d",
+            elapsed,
+            len(response.tool_calls),
+        )
 
         if response.tool_calls:
             iterations = state.get("tool_iterations", 0)
@@ -62,7 +81,31 @@ def create_tool_loop(
 
     builder.add_node("reset", reset_tool_loop)
     builder.add_node("agent", call_model)
-    builder.add_node("tools", ToolNode(tools))
+    tool_node = ToolNode(tools)
+
+    def run_tools(state: WorkerLoopState) -> dict:
+        start_time = time.perf_counter()
+
+        try:
+            result = tool_node.invoke(state)
+        except Exception:
+            elapsed = time.perf_counter() - start_time
+            logger.exception(
+                "tool_execution_failed latency_seconds=%.2f",
+                elapsed,
+            )
+            raise
+
+        elapsed = time.perf_counter() - start_time
+
+        logger.info(
+            "tool_execution_completed latency_seconds=%.2f",
+            elapsed,
+        )
+
+        return result
+
+    builder.add_node("tools", run_tools)
 
     builder.add_edge(START, "reset")
     builder.add_edge("reset", "agent")

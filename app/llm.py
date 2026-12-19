@@ -16,5 +16,7 @@ def create_chat_model() -> ChatGoogleGenerativeAI:
     return ChatGoogleGenerativeAI(
         model=model_name,
         api_key=api_key,
-        temperature=0,
+        thinking_level="low",
+        max_retries=1,
+        timeout=60,
     )
